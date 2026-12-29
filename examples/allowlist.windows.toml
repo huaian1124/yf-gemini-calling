@@ -1,0 +1,80 @@
+# GemLatch v0.8.2+ Windows 生产验收白名单模板
+# 建议外置副本到 %LOCALAPPDATA%\gemlatch-keys\allowlist.toml（脱离 --root 且免受 %TEMP% 清理）
+
+max_timeout_ms = 45000
+max_response_bytes = 98304
+allow_shell_exec = false
+enable_delegate = false
+allow_read_image = true
+
+allowed_write_globs = []
+forbidden_paths = []
+
+[redaction]
+enabled = true
+block_sensitive_files = true
+
+[presets.cargo_check]
+read_only = true
+program = "cargo"
+fixed_args = ["check", "--message-format=short"]
+allow_extra_args = false
+
+[presets.cargo_test]
+program = "cargo"
+fixed_args = ["test"]
+allow_extra_args = true
+allowed_arg_pattern = "^[a-zA-Z0-9_:\\-]+$"
+
+[presets.git_readonly]
+read_only = true
+program = "git"
+default_args = ["status", "--short"]
+allowed_subcommands = ["status", "diff", "log", "branch"]
+
+# --- Node.js / TypeScript（Windows 原生直调 node，绕开 scoped_exec 禁止 .cmd/.bat 的限制）---
+
+[presets.node_check]
+read_only = true
+program = "node"
+fixed_args = ["--check"]
+allow_extra_args = true
+allowed_arg_pattern = "^[\\p{L}\\p{N}_./\\\\-]+$"
+
+[presets.node_test]
+read_only = false
+program = "node"
+fixed_args = ["--test"]
+allow_extra_args = true
+allowed_arg_pattern = "^[\\p{L}\\p{N}_./\\\\-]+$"
+
+[presets.tsc_check]
+read_only = true
+program = "node"
+fixed_args = ["./node_modules/typescript/bin/tsc", "--noEmit"]
+allow_extra_args = false
+
+# --- Python（Windows 原生直调 py，绕开 WindowsApps python.exe 占位符；py_check 支持无参 MCP acceptance）---
+
+[presets.py_check]
+read_only = true
+program = "py"
+fixed_args = ["-m", "compileall", "-q"]
+default_args = ["."]
+allow_extra_args = true
+allowed_arg_pattern = "^[\\p{L}\\p{N}_./\\\\-]+$"
+
+[presets.py_compile]
+read_only = true
+program = "py"
+fixed_args = ["-m", "py_compile"]
+allow_extra_args = true
+allowed_arg_pattern = "^[\\p{L}\\p{N}_./\\\\-]+$"
+
+[presets.py_unittest]
+read_only = false
+program = "py"
+fixed_args = ["-m", "unittest"]
+default_args = ["discover", "-s", "."]
+allow_extra_args = true
+allowed_arg_pattern = "^[\\p{L}\\p{N}_./\\\\-]+$"

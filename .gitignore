@@ -1,0 +1,29 @@
+# 运行时状态、密钥与凭据（严禁提交）
+.runtime/
+.mcp-trash/
+*.key
+*.pem
+*.p12
+.env
+.env.*
+current-mcp-url.txt
+current-lead-mcp-url.txt
+ngrok-domain.txt
+ngrok.yml
+
+# 日志、缓存与临时文件
+*.log
+*.jsonl
+*.tmp
+*.bak
+*.bak.exe
+
+# 第三方可执行文件（请按 README 从官方 Release 下载校验）
+gemlatch.exe
+ngrok.exe
+cloudflared.exe
+
+# 操作系统与编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
