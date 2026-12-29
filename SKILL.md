@@ -8,7 +8,7 @@ description: >-
 
 本技能规范如何安全、高速、极低本地额度消耗地将工程任务委派给 **Gemini Web**（底层网关 `GemLatch v0.8.2+`）。完整模板与排错手册按需读取：
 - **Swarm 模板、零轮次等待与退出码**：[references/swarm-and-cli.md](./references/swarm-and-cli.md)
-- **安装部署、Windows 验收预设与排错**：[references/ops-and-troubleshooting.md](./references/ops-and-troubleshooting.md)
+- **安装部署、双号秒切、Windows 验收预设与排错**：[references/ops-and-troubleshooting.md](./references/ops-and-troubleshooting.md)
 
 ---
 
@@ -16,7 +16,7 @@ description: >-
 
 1. **仅限 Ego 浏览器（最小化防弹窗）**
    - 调试端口 `127.0.0.1:9222` 仅允许使用 Ego 浏览器（`ego.exe` + 独立 `%LOCALAPPDATA%\gemlatch-ego-profile`），**严禁**回退到 `chrome.exe`、`msedge.exe`、Playwright 默认浏览器或宿主内置 webview `browser` 子代理。
-   - 日常保持调试 Ego 最小化在任务栏（配合 `start-ego-cdp.ps1` 防翻译/防休眠与派单前自动最小化），不弹窗、不抢焦点。
+   - 日常保持调试 Ego 最小化在任务栏（配合 `start-ego-cdp.ps1` 防翻译/防休眠与派单前自动最小化），不弹窗、不抢焦点；双号互备时通过 `switch-ego-account.ps1` 走独立 Profile 隔离秒切（严禁同 Profile 多账号 `/u/0/` 与 `/u/1/` 共存，App 名严格全小写 `gemlatch` / `gemlatch-lead`）。
 2. **强制 `Task` 模式（Fail-Closed）**
    - 所有委派必须显式保持 `ui_mode: "task"` / `-UiMode 'task'`，**严禁**退回普通 `Chat` 模式。遇退出码 `13`（`gate_mismatch`）时停止排查页面状态，不得关闭 `task` 门禁绕过。
 3. **角色分工（`Neon` 规划/调度/审查，`Helium` 执行）**

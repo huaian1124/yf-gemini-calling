@@ -57,3 +57,34 @@
    - **排查**：读取 `<GEMLATCH_HOME>\.runtime\errors.jsonl`（`v0.8.2+` 脱敏 DOM 异常日志）；关闭多余积灰旧标签页（`wait-batch.ps1` 与 `autostart-delegate.ps1` 空闲时会自动保留最新 1 个页面），对中断批次执行 `gemlatch.exe delegate-batch --resume <batch_id>` 断点续跑。
 7. **升级 `GemLatch` 或开启 `allow_read_image` 后网页端看不到新工具**
    - **解决**：在 Ego 打开 `https://gemini.google.com/devmode?hl=en` → `Choose an app` 分别选中 `gemlatch` 与 `gemlatch-lead` → `Tool schemas` → 点一次 **`Sync schema`**。首次调用新工具时需由用户本人点一次 `Always allow`。
+
+---
+
+## 4. 双号无感互切与网页端总控实战经验
+
+### 4.1 双号独立 Profile 秒切（A 号用完切 B 号，网关/隧道零重启）
+- **核心原理**：本机网关、`ngrok` 静态域名、密钥与规则全部与 Google 账号无关。两个 Google 账号只需各自绑定**同一条本机 MCP URL** 与**同名全小写 App（`gemlatch` / `gemlatch-lead`）**，即可共用同一套本地基础设施。
+- **独立目录隔离**：
+  - 账号 1：`%LOCALAPPDATA%\gemlatch-ego-profile`
+  - 账号 2：`%LOCALAPPDATA%\gemlatch-ego-profile-2`
+- **一键切换与开机持久化**：通过 `scripts/switch-ego-account.ps1`（或无黑框桌面快捷方式调用 `switch-ego-account.vbs 1` / `2` / `toggle`）：
+  1. 切换前自动核查 `127.0.0.1:3006/health`，有活跃任务时安全拦截不打断；
+  2. 仅重启 `9222` 调试 Ego，不触碰日常 Ego 与网关/`ngrok`；
+  3. 首次切到空白 Profile 自动前台弹出供本人登录，登录后每次互切默认后台最小化；
+  4. 自动写入 `.runtime\active-ego-profile.txt`，`autostart-delegate.ps1` 开机自动沿用当前活跃账号。
+
+### 4.2 双号切换 4 大实测避坑
+1. **严禁在同一个调试 Profile 里多账号共存（`/u/0/` vs `/u/1/` 陷阱）**：如果调试窗口同时登了旧号（`/u/0/`）与新号（`/u/1/`），即便你在 `/u/1/` 页面上操作，GemLatch 每次新开 `https://gemini.google.com/app?hl=en` 仍会被 Google 默认路由回 `/u/0/` 旧号！必须点 **`Sign out of all accounts`** 清空后**单登目标账号**，或严格按上述独立 Profile 隔离。
+2. **Custom MCP App 名称严格区分大小写**：注册名称必须全小写 **`gemlatch`** 与 **`gemlatch-lead`**；若误建为首字母大写（如 `Gemlatch`），在 `customize/connectors` 删除后重新建全小写同名应用，避免 `@gemlatch` 芯片匹配异常。
+3. **新号首次授权独立计算**：Google 的 `Always allow` 授权按账号绑定。切到新号后的第一单需对 `get_pending_task`、`report_task_done` 等工具各点一次 `Always allow`，之后恢复长期无感运行。
+4. **切号与模型冷却**：若旧号刚触发 `exit 15`（`rate_limited`）立即切新号，网关内存中可能短暂残留几分钟冷却记录；急用时重启一次网关即可清零。若旧号不再归本人使用，运行 `scripts/rotate-key.ps1` 轮换密钥即可令旧号立即失效。
+
+### 4.3 两种调度模式对照（双号能力完全对等）
+
+| 模式 | 谁当总控（拆单/调度） | 谁当工人（执行） | 本地 Antigravity 额度 |
+| :--- | :--- | :--- | :---: |
+| **常规模式** | 本机 Antigravity | 后台 9222 调试 Ego 里的 `@gemlatch`（12 工具） | 极低 |
+| **网页端总控模式** | 日常 Ego 网页里的 Gemini `Neon` + `@gemlatch-lead`（17 工具） | 后台 9222 调试 Ego 里的 `@gemlatch`（12 工具） | **0 消耗** |
+
+- “总控模式”不是账号属性，而是取决于你在哪发单与 `@` 了谁：两个号均同时拥有 `@gemlatch` 与 `@gemlatch-lead`，既可单号自导自演，也可**日常 Ego 登账号 1 喊 `@gemlatch-lead` 总控 + 后台 9222 切账号 2 跑 Worker 混搭**。
+

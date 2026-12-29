@@ -22,6 +22,8 @@
    - [`examples/allowlist.windows.toml`](examples/allowlist.windows.toml)：直调 `node` / `py` 绕开 `.cmd/.bat` 与 WindowsApps 占位符限制，提供无参全仓验收 `py_check`（杜绝 `py_compile` 空参把整批打成 `needs_input`），开启 `read_image` 视觉直审与 `45s` 超时预算。
    - 持久化外置配置建议（`%LOCALAPPDATA%\gemlatch-keys\`），彻底避免 Windows 清理 `%TEMP%` 删掉 `allowlist.toml` 与 `.runtime\3006` 引发 `HTTP 403 / os error 2 & 3`。
    - 纯网页端零本地消耗模式：支持通过 `@gemlatch-lead`（Web Lead Mode）在日常 Ego 窗口直接总控调度最多 4 路 Worker。
+6. **双号独立 Profile 无感秒切**
+   - [`scripts/switch-ego-account.ps1`](scripts/switch-ego-account.ps1) / [`scripts/switch-ego-account.vbs`](scripts/switch-ego-account.vbs)：A 号额度用完时 3 秒切到 B 号独立调试 Profile（`gemlatch-ego-profile` ↔ `gemlatch-ego-profile-2`），带活跃任务安全守卫、不碰日常 Ego、不重启网关与隧道，并自动持久化供下次开机沿用；彻底规避 Google `/u/0/` vs `/u/1/` 多号串号与大小写匹配陷阱。
 
 ---
 
@@ -37,7 +39,9 @@ yf-gemini-calling/
 │   ├── mcp-stdio-bridge.mjs               # 零明文密钥回环桥（batch_wait 85s 智能长等）
 │   ├── wait-batch.ps1                     # 零本地轮次批次等待 + 空闲标签页瘦身
 │   ├── start-ego-cdp.ps1                  # Ego 独占 CDP 启动（防翻译 + 防休眠 + 自动最小化）
-│   └── autostart-delegate.ps1             # Windows 静默开机自启 + 重试 + 空闲标签页清理
+│   ├── switch-ego-account.ps1             # 双号独立 Profile 一键秒切（活跃任务守卫 + 持久化）
+│   ├── switch-ego-account.vbs             # 无黑框静默桌面切号入口
+│   └── autostart-delegate.ps1             # Windows 静默开机自启 + 重试 + 记住当前账号 + 标签页清理
 └── examples/
     ├── allowlist.windows.toml             # Windows 原生 Node/TS/Python 验收预设模板
     └── rules/
@@ -55,7 +59,7 @@ yf-gemini-calling/
    - 安装 [Git for Windows](https://git-scm.com/download/win) 并加入系统 `PATH`（解锁 Swarm `--isolate` 并发写）。
 2. **安装本技能与配套脚本**
    - 将本仓库的 `SKILL.md` 和 `references/` 复制到 `~/.gemini/config/skills/yf-gemini-calling/`。
-   - 将 `scripts/` 中的 4 个脚本复制到 `<GEMLATCH_HOME>\scripts\`，参考 `examples/allowlist.windows.toml` 配置 `<GEMLATCH_HOME>\allowlist.toml`。
+   - 将 `scripts/` 中的配套脚本复制到 `<GEMLATCH_HOME>\scripts\`，参考 `examples/allowlist.windows.toml` 配置 `<GEMLATCH_HOME>\allowlist.toml`。
    - 将 `examples/rules/*.md` 按需复制到 `~/.gemini/config/rules/`（替换其中的 `<GEMLATCH_HOME>` 路径）。
 3. **接入本机 MCP（零明文密钥）**
    在 `~/.gemini/config/mcp_config.json` 中注册回环桥：

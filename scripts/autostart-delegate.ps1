@@ -107,8 +107,18 @@ $egoScript = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'start-ego-cdp.
 } else {
     Join-Path $PSScriptRoot 'start-chrome.ps1'
 }
-$egoProfile = Join-Path $env:LOCALAPPDATA 'gemlatch-ego-profile'
-Write-AutoLog "Ensuring debug Ego browser (CDP $CdpPort, profile=$egoProfile) is running..."
+$activeProfileFile = Join-Path $runtimeDir 'active-ego-profile.txt'
+$activeAccount = '1'
+if (Test-Path -LiteralPath $activeProfileFile -PathType Leaf) {
+    $savedAcc = ([IO.File]::ReadAllText($activeProfileFile)).Trim()
+    if ($savedAcc -in @('1', '2')) { $activeAccount = $savedAcc }
+}
+$egoProfile = if ($activeAccount -eq '2') {
+    Join-Path $env:LOCALAPPDATA 'gemlatch-ego-profile-2'
+} else {
+    Join-Path $env:LOCALAPPDATA 'gemlatch-ego-profile'
+}
+Write-AutoLog "Ensuring debug Ego browser (Account $activeAccount, CDP $CdpPort, profile=$egoProfile) is running..."
 try {
     & $egoScript -CdpPort $CdpPort -ProfileDir $egoProfile -Url 'https://gemini.google.com/app?hl=en' *>&1 | ForEach-Object {
         Write-AutoLog ("  [ego-cdp] " + [string]$_)
