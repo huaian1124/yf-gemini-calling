@@ -144,7 +144,7 @@ exit $dispatchExit
 | `7` | `completed_unreported` | 读取 `web_reply_excerpt`，在当前会话追问 `report_task_done` |
 | **`10`** | **`gateway_unreachable`** | **立即停止（STOP），请用户启动网关；禁止静默回退消耗宿主大额配额** |
 | `11` | `workspace_conflict` | 检查运行中任务或先调 `workspace_switch` |
-| `12` | `cdp_unavailable` | 检查 Ego `9222` 在线状态、登录态及 `.runtime/errors.jsonl` |
+| `12` | `cdp_unavailable` | 检查 Ego `9222` 在线状态、登录态及 `.runtime/errors.jsonl`；若报 `an unsent draft is present`，需对 `Task` 输入框执行真实键盘清空以消除 Gemini 持久化作废草稿 |
 | `13` | `gate_mismatch` | 核查 Gemini Web 语言是否为 `en`、是否处于 `Task` 模式（禁止取消 `-UiMode 'task'`） |
 | `14` | `review_rejected` | 按 `Neon` 审查意见定点返工 |
 | `15` | `rate_limited` | 按 `retry_after_sec` 冷却后重试或降低并发 |

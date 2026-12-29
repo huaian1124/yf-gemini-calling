@@ -57,6 +57,9 @@
    - **排查**：读取 `<GEMLATCH_HOME>\.runtime\errors.jsonl`（`v0.8.2+` 脱敏 DOM 异常日志）；关闭多余积灰旧标签页（`wait-batch.ps1` 与 `autostart-delegate.ps1` 空闲时会自动保留最新 1 个页面），对中断批次执行 `gemlatch.exe delegate-batch --resume <batch_id>` 断点续跑。
 7. **升级 `GemLatch` 或开启 `allow_read_image` 后网页端看不到新工具**
    - **解决**：在 Ego 打开 `https://gemini.google.com/devmode?hl=en` → `Choose an app` 分别选中 `gemlatch` 与 `gemlatch-lead` → `Tool schemas` → 点一次 **`Sync schema`**。首次调用新工具时需由用户本人点一次 `Always allow`。
+8. **反复报 `dispatch_blocked: Gemini Web dispatch blocked before sending: an unsent draft is present; it was left untouched`（新开标签页也会持续报错）**
+   - **根因**：某次发单在“已填入 `@gemlatch` 芯片和提示词、尚未完成提交”时触发偶发中断（如 `send_state_unknown`）；Gemini Web 会将 `/app` `Task` 模式输入框内未发出的草稿自动持久化到该 Profile 的浏览器存储中，导致之后无论新开多少个空白 `/app?hl=en` 标签页、切到 `Task` 模式都会自动复活同一条作废机器草稿，进而反复触发 GemLatch 的防误删锁进入死循环。
+   - **解决**：不要只关标签页或直接重试（旧草稿会在新标签页继续复活）。在调试 Ego `9222` 切到 `Task` 模式输入框，**确认内容为已作废的 GemLatch 机器草稿（含旧 `task_id`）后**，用真实键盘事件（`Ctrl+A` + `Backspace`，让前端状态同步清空持久化草稿）清空输入框并关掉多余标签页；最后新开一个 `https://gemini.google.com/app?hl=en` 标签页切到 `Task` 模式复测确认输入框为空（`draftLen=0, chips=0`）再重派。
 
 ---
 
