@@ -14,8 +14,8 @@
    - 强制锁定 Gemini Web **`Task` 模式**（fail-closed，绝不退回普通 `Chat`）。
    - `Neon` 负责规划、拆单、复杂根因排查与独立交叉审查（`cross_review`）；`Helium` 负责边界明确的施工、单测与并发只读侦察（速度快近 1 倍，返工 1 轮未过再升级 `Neon`）。
 3. **消灭轮询本地额度黑洞（砍掉 80%–95% 轮询消耗）**
-   - [`scripts/mcp-stdio-bridge.mjs`](scripts/mcp-stdio-bridge.mjs)：零依赖、零明文密钥回环桥，对 `batch_wait` 自动注入本地 `_meta.progressToken` 并在 `85s` 预算内静音续接空等 `continue_wait`（彻底解决未协商 Progress 时每 14 秒叫醒一次本地贵模型的问题）。
-   - [`scripts/wait-batch.ps1`](scripts/wait-batch.ps1)：面向 `>2` 分钟超长批次的 **0 本地模型轮次** 后台等待脚本，终态或需人工授权时一次性唤醒。
+   - [`scripts/mcp-stdio-bridge.mjs`](scripts/mcp-stdio-bridge.mjs)：零依赖、零明文密钥回环桥，对 `batch_wait` 自动注入本地 `_meta.progressToken` 并在 `85s` 预算内静音续接空等 `continue_wait`，同时在子任务进入安全终态后按 `target_id` 自动精准关闭其对应 Ego 标签页（保底留 1 页防掉线，绝不误关 `needs_human` 页）。
+   - [`scripts/wait-batch.ps1`](scripts/wait-batch.ps1)：面向 `>2` 分钟超长批次的 **0 本地模型轮次** 后台等待脚本，**每完成 1 个子任务实时精准关闭其对应标签页**，终态或需人工授权时一次性唤醒。
 4. **Ego 浏览器独占 + 后台最小化防弹窗**
    - [`scripts/start-ego-cdp.ps1`](scripts/start-ego-cdp.ps1)：严格仅用 Ego 浏览器 + 独立调试 Profile，内置 `--disable-features=Translate --lang=en-US`（防自动翻译破坏 `Task` 检测）、防后台休眠参数与 Win32 `SW_MINIMIZE` 自动收起，派单与 `Page.bringToFront` 不弹窗、不抢键盘焦点。
 5. **Windows 实战避坑沉淀**
@@ -36,8 +36,8 @@ yf-gemini-calling/
 │   ├── swarm-and-cli.md                   # 自主 Swarm Manifest 模板、零轮次等待、单会话、@gemlatch-lead 与退出码表
 │   └── ops-and-troubleshooting.md         # 完整部署指南、Windows 验收预设与实测高频排错手册
 ├── scripts/
-│   ├── mcp-stdio-bridge.mjs               # 零明文密钥回环桥（batch_wait 85s 智能长等）
-│   ├── wait-batch.ps1                     # 零本地轮次批次等待 + 空闲标签页瘦身
+│   ├── mcp-stdio-bridge.mjs               # 零明文密钥回环桥（batch_wait 85s 智能长等 + 终态按 target_id 自动关页）
+│   ├── wait-batch.ps1                     # 零本地轮次批次等待 + 逐子任务实时精准关页
 │   ├── start-ego-cdp.ps1                  # Ego 独占 CDP 启动（防翻译 + 防休眠 + 自动最小化）
 │   ├── switch-ego-account.ps1             # 双号独立 Profile 一键秒切（活跃任务守卫 + 持久化）
 │   ├── switch-ego-account.vbs             # 无黑框静默桌面切号入口

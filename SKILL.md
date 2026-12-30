@@ -53,8 +53,8 @@ description: >-
    - 先调 `batch_concurrency_advice` 校验 DAG 宽度、写入冲突与并发建议（不派单）。
    - 再调 `batch_submit`：传内联 `manifest`（MCP 路径仅接受内联 `prompt` 与无参 `preset:<name>` 验收）、`max_parallel: 2..4`、`defaults.ui_mode = "task"`、`defaults.mention = "gemlatch"`、`defaults.auto_context = true`、`idempotency_key`。
 3. **零轮询等待（省本地额度核心）**
-   - **预计 `> 2` 分钟的大批次**：提交后立即用异步 `run_command` 运行 `scripts/wait-batch.ps1 -BatchId <batch_id>`（**等待全程 0 本地模型消耗**，终态或人工介入时一次性自动唤醒，并空闲时自动瘦身多余 Ego 标签页）。
-   - **常规短批次**：直接调 `batch_wait(batch_id, wake_on="terminal")`（`mcp-stdio-bridge.mjs` 已自动注入本地 `progressToken` 并在 `85s` 预算内静音续接空等 `continue_wait`）。严禁高频短循环轮询。
+   - **预计 `> 2` 分钟的大批次**：提交后立即用异步 `run_command` 运行 `scripts/wait-batch.ps1 -BatchId <batch_id>`（**等待全程 0 本地模型消耗**，每完成 1 个子任务即精准关闭其对应 Ego `target_id` 标签页，保底留 1 个待命页防退出、绝不误关 `needs_human`/运行中页，终态或人工介入时一次性自动唤醒）。
+   - **常规短批次**：直接调 `batch_wait(batch_id, wake_on="terminal")`（`mcp-stdio-bridge.mjs` 已自动注入本地 `progressToken`、`85s` 静音续接空等 `continue_wait`，并在观测到子任务终态时自动精准关闭对应 `target_id` 标签页）。严禁高频短循环轮询。
 4. **紧凑收卷与断点续跑**
    - 终态先看紧凑 `results`、`report_handle` 与 `merge_readiness`，禁止本地反复 `read_file` 当监工。
    - 若单步遇偶发 CDP 错误失败，保持 `stop_on_error: false` 并用 `gemlatch.exe delegate-batch --resume <batch_id>` 断点续跑，不重跑已完成步骤。

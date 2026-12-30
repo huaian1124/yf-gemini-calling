@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // GemLatch 本机回环 MCP stdio-to-Streamable-HTTP 桥接器（零外部依赖、零明文密钥落盘）
 // 运行时动态读取 %LOCALAPPDATA%\gemlatch-keys\secret.key（回退 .runtime\secret.key），直连 127.0.0.1:3006/mcp。
-// 针对 batch_wait 自动注入本地 progressToken 并在 85s 预算内静音续接纯空等 continue_wait，避免宿主高频短轮询。
+// 1) 针对 batch_wait 自动注入本地 progressToken 并在 85s 预算内静音续接纯空等 continue_wait，避免宿主高频短轮询；
+// 2) 每当 batch_wait / batch_status 观测到子任务进入安全终态，自动按 target_id 精准关闭对应 Ego CDP 标签页（保留至少 1 个待命页防退出，绝不关闭 needs_human/运行中页）。
 
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,12 +21,16 @@ function parseArgs(argv) {
   const opts = {
     host: '127.0.0.1',
     port: 3006,
+    cdpPort: Number(process.env.GEMLATCH_CDP_PORT || 9222),
+    autoCloseTabs: process.env.GEMLATCH_AUTO_CLOSE_TABS !== '0',
     keyFile: (extKey && fs.existsSync(extKey)) ? extKey : localKey,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--port' && argv[i + 1]) opts.port = Number(argv[++i]);
+    else if (a === '--cdp-port' && argv[i + 1]) opts.cdpPort = Number(argv[++i]);
     else if (a === '--key-file' && argv[i + 1]) opts.keyFile = argv[++i];
+    else if (a === '--no-auto-close-tabs') opts.autoCloseTabs = false;
   }
   return opts;
 }
@@ -33,6 +38,100 @@ function parseArgs(argv) {
 const opts = parseArgs(process.argv.slice(2));
 let protocolVersion = '2025-11-25';
 let sessionId = null;
+
+const SAFE_CLOSE_STATUSES = new Set(['completed', 'review_rejected', 'failed', 'cancelled']);
+const closedTargetIds = new Set();
+let closeQueue = Promise.resolve();
+
+function cdpHttpRequest(method, reqPath, timeoutMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port: opts.cdpPort, path: reqPath, method, timeout: timeoutMs },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('cdp timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function scheduleCloseTargetTabs(targetIds) {
+  if (!opts.autoCloseTabs || !Array.isArray(targetIds) || targetIds.length === 0) return;
+  const pending = targetIds.filter((id) => typeof id === 'string' && id.trim() && !closedTargetIds.has(id.trim()));
+  if (pending.length === 0) return;
+
+  closeQueue = closeQueue
+    .then(async () => {
+      for (const rawId of pending) {
+        const tid = rawId.trim();
+        if (closedTargetIds.has(tid)) continue;
+        try {
+          const listResp = await cdpHttpRequest('GET', '/json', 2000);
+          if (listResp.status !== 200) continue;
+          const allTabs = JSON.parse(listResp.text);
+          const pages = Array.isArray(allTabs) ? allTabs.filter((t) => t && t.type === 'page') : [];
+          if (!pages.some((p) => p.id === tid)) {
+            closedTargetIds.add(tid);
+            continue;
+          }
+          // 绝不把调试 Ego 关到 0 标签页（避免进程退出导致 9222 掉线）
+          if (pages.length <= 1) {
+            const newResp = await cdpHttpRequest('PUT', '/json/new?https://gemini.google.com/app?hl=en', 3000);
+            if (newResp.status !== 200) continue;
+            const created = JSON.parse(newResp.text);
+            if (!created || !created.id) continue;
+            await new Promise((r) => setTimeout(r, 150));
+          }
+          await cdpHttpRequest('GET', `/json/close/${encodeURIComponent(tid)}`, 2000);
+          closedTargetIds.add(tid);
+        } catch {
+          // 忽略 CDP 不可达或瞬时错误，绝不阻塞主 MCP 通道
+        }
+      }
+    })
+    .catch(() => {});
+}
+
+function collectSafeTargetIdsFromItems(items, outSet) {
+  if (!Array.isArray(items)) return;
+  for (const it of items) {
+    if (!it || typeof it !== 'object') continue;
+    const st = String(it.status || '').trim();
+    const tid = typeof it.target_id === 'string' ? it.target_id.trim() : '';
+    if (SAFE_CLOSE_STATUSES.has(st) && tid && !closedTargetIds.has(tid)) {
+      outSet.add(tid);
+    }
+  }
+}
+
+function reapCompletedTabsFromResp(resp) {
+  if (!opts.autoCloseTabs || !resp || resp.error || resp?.result?.isError) return;
+  const sc = resp?.result?.structuredContent;
+  if (!sc || typeof sc !== 'object') return;
+
+  const toClose = new Set();
+  collectSafeTargetIdsFromItems(sc.items, toClose);
+  collectSafeTargetIdsFromItems(sc.changed_items, toClose);
+
+  // 若 summary/wait 省略了 items 中的 target_id，则从本地 checkpoint_path 精确读取
+  if (typeof sc.checkpoint_path === 'string' && sc.checkpoint_path.trim()) {
+    try {
+      const cpPath = sc.checkpoint_path.trim();
+      if (fs.existsSync(cpPath)) {
+        const cp = JSON.parse(fs.readFileSync(cpPath, 'utf8'));
+        collectSafeTargetIdsFromItems(cp?.items, toClose);
+      }
+    } catch {}
+  }
+
+  if (toClose.size > 0) {
+    scheduleCloseTargetTabs([...toClose]);
+  }
+}
 
 function readSecretKey() {
   const raw = fs.readFileSync(opts.keyFile, 'utf8').trim();
@@ -234,6 +333,7 @@ async function handleSmartBatchWait(origMsg) {
       httpTimeoutMs: Math.max(sliceTimeoutMs + 25000, 120000),
     });
     lastResp = resp;
+    reapCompletedTabsFromResp(resp);
 
     if (!resp || resp.error || resp?.result?.isError) {
       break;
@@ -268,12 +368,16 @@ async function handleSmartBatchWait(origMsg) {
 }
 
 function forwardToGateway(msg) {
-  const isBatchWait = msg && msg.method === 'tools/call' && msg.params && msg.params.name === 'batch_wait';
-  const promise = isBatchWait
-    ? handleSmartBatchWait(msg)
-    : sendGatewayRequest(msg).then((resp) => {
-        if (resp) writeOut(resp);
-      });
+  const toolName = msg && msg.method === 'tools/call' && msg.params ? msg.params.name : '';
+  const promise =
+    toolName === 'batch_wait'
+      ? handleSmartBatchWait(msg)
+      : sendGatewayRequest(msg).then((resp) => {
+          if (toolName === 'batch_status') {
+            reapCompletedTabsFromResp(resp);
+          }
+          if (resp) writeOut(resp);
+        });
 
   promise.catch((err) => {
     sendError(msg?.id, -32000, err?.message || String(err));
